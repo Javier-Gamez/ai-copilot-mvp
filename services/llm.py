@@ -19,13 +19,13 @@ load_dotenv()
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-# Configuración por defecto par el Control explícito de parámetros
+# Configuración por defecto para el control explícito de parámetros
 DEFAULT_PARAMS = {
     "temperature": 0.7,
     "max_tokens": 512,
     "top_p": 1.0,
     "seed": 42,
-    "model": os.getenv("MODEL_NAME", "llama3-8b-8192")
+    "model": os.getenv("MODEL_NAME", "llama-3.3-70b-versatile")
 }
 
 class LLMService:
@@ -54,7 +54,7 @@ class LLMService:
         # Mezclar parámetros por defecto con los argumentos recibidos
         params = {**DEFAULT_PARAMS, **kwargs}
         
-        # Rúbrica: Timeout explícito
+        # Timeout explícito
         return self.client.chat.completions.create(
             messages=messages,
             model=params["model"],
@@ -105,7 +105,7 @@ class LLMService:
 
     def _fallback_response(self, error_msg: str) -> Dict[str, Any]:
         """
-        Rúbrica: Fallback claro y útil ante errores.
+        Fallback claro y útil ante errores.
         """
         return {
             "success": False,
@@ -116,12 +116,21 @@ class LLMService:
             "error": error_msg
         }
 
-# Instancia global para usar en la app
-llm_client = LLMService()
+_llm_client: Optional[LLMService] = None
+
+def get_llm_client() -> LLMService:
+    """
+    Devuelve el cliente compartido y lo crea la primera vez que se pide.
+    Así, importar este módulo no exige tener GROQ_API_KEY (útil para las pruebas).
+    """
+    global _llm_client
+    if _llm_client is None:
+        _llm_client = LLMService()
+    return _llm_client
 
 # Bloque simple para probar este archivo directamente (python services/llm.py)
 if __name__ == "__main__":
     print("Probando conexión con Groq...")
     test_msgs = [{"role": "user", "content": "Hola, ¿estás funcionando?"}]
-    result = llm_client.generate_response(test_msgs)
+    result = get_llm_client().generate_response(test_msgs)
     print(result)

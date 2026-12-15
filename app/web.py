@@ -36,7 +36,7 @@ with st.sidebar:
     st.title("Panel de Control")
     st.markdown("---")
     
-    # Métricas de la última interacción (Rúbrica: Medición de latencia y tokens)
+    # Métricas de la última interacción (Medición de latencia y tokens)
     st.subheader("Métricas (Último Turno)")
     col1, col2 = st.columns(2)
     with col1:
@@ -48,7 +48,7 @@ with st.sidebar:
     
     st.markdown("---")
     
-    # Control de Límites (Rúbrica: Límite de turnos)
+    # Control de Límites (Límite de turnos)
     turns = st.session_state.chat_session.turn_count
     max_turns = st.session_state.chat_session.max_turns
     st.subheader(f"Turnos: {turns}/{max_turns}")
@@ -104,7 +104,7 @@ if prompt := st.chat_input("Escribe tu mensaje o comando..."):
         if response_data["success"]:
             message_placeholder.markdown(response_data["content"])
         else:
-            # Rúbrica: Fallback visible
+            # Fallback visible
             message_placeholder.error(f"{response_data['content']} (Error: {response_data.get('error')})")
         
         # Actualizar métricas en sidebar

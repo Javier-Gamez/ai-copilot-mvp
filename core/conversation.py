@@ -1,5 +1,5 @@
 from typing import Dict, Any, List
-from services.llm import llm_client
+from services.llm import get_llm_client
 from core.prompting import build_messages
 
 class ConversationSession:
@@ -13,7 +13,7 @@ class ConversationSession:
         """
         Procesa el input del usuario, gestiona intents y llama al LLM.
         """
-        # 1. Rúbrica: Límite aproximado de turnos y mensaje de cierre.
+        # 1. Límite aproximado de turnos y mensaje de cierre.
         if self.turn_count >= self.max_turns:
             return {
                 "content": "Has alcanzado el límite de mensajes por sesión (Demo). Por favor, reinicia el chat.",
@@ -23,7 +23,7 @@ class ConversationSession:
                 "limit_reached": True
             }
 
-        # 2. Rúbrica: Intents simples (/nota, /recordatorio, etc.)
+        # 2. Intents simples (/nota, /recordatorio, etc.)
         # Detectamos si el usuario usa un comando explícito y preparamos el contexto
         processed_input = self._process_intents(user_input)
 
@@ -31,7 +31,19 @@ class ConversationSession:
         messages = build_messages(self.history, processed_input)
 
         # 4. Llamar al servicio LLM (services/llm.py)
-        response_data = llm_client.generate_response(messages)
+        try:
+            client = get_llm_client()
+        except ValueError as e:
+            # Falta la clave de API: se avisa en la interfaz en lugar de romper la app
+            return {
+                "success": False,
+                "content": str(e),
+                "latency": 0.0,
+                "tokens_in": 0,
+                "tokens_out": 0,
+                "error": "Configuración incompleta",
+            }
+        response_data = client.generate_response(messages)
 
         # 5. Si fue exitoso, actualizamos el historial
         if response_data["success"]:
@@ -43,7 +55,7 @@ class ConversationSession:
     def _process_intents(self, text: str) -> str:
         """
         Detecta comandos especiales y orienta al LLM para que actúe según el intent.
-        Rúbrica: Intents simples: /nota, /recordatorio, /busqueda.
+        Intents simples: /nota, /recordatorio, /busqueda.
         """
         text_lower = text.lower().strip()
         

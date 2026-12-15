@@ -1,6 +1,10 @@
+import re
 from typing import List, Dict
 
-# Rúbrica: System prompt definido (rol, estilo, límites).
+# Caracteres invisibles (ancho cero, BOM) que no aportan nada al mensaje
+_INVISIBLES = re.compile(r"[\u200b\u200c\u200d\u2060\ufeff]")
+
+# System prompt definido (rol, estilo, límites).
 SYSTEM_PROMPT = """
 Eres AI Copilot, un asistente digital eficiente y servicial.
 Tu objetivo es apoyar al usuario en tres áreas clave:
@@ -19,16 +23,16 @@ REGLAS DE COMPORTAMIENTO:
 
 def sanitize_input(user_input: str) -> str:
     """
-    Rúbrica: Sanitización del input.
+    Sanitización del input.
     Elimina espacios vacíos al inicio/final y caracteres invisibles.
     """
     if not user_input:
         return ""
-    return user_input.strip()
+    return _INVISIBLES.sub("", user_input).strip()
 
 def truncate_history(history: List[Dict[str, str]], max_turns: int = 5) -> List[Dict[str, str]]:
     """
-    Rúbrica: Truncado del historial (3–5 turnos).
+    Truncado del historial (3–5 turnos).
     Mantiene solo los últimos 'max_turns' intercambios (user + assistant) para controlar tokens.
     """
     # Cada "turno" son 2 mensajes (uno del usuario, uno del asistente).
