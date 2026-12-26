@@ -35,13 +35,14 @@ def test_build_messages_structure():
 
 # --- BLOQUE 2: Pruebas de Conversación (3 Tests) ---
 
-def test_intent_detection_nota():
-    """Prueba que detecta el comando /nota correctamente."""
+def test_nota_se_guarda_sin_llamar_al_modelo():
+    """/nota guarda el texto en la sesión y no gasta turnos."""
     session = ConversationSession()
-    processed = session._process_intents("/nota Comprar leche")
-    
-    assert "GUARDAR UNA NOTA" in processed
-    assert "Comprar leche" in processed
+    response = session.handle_input("/nota Comprar leche")
+
+    assert response["success"] is True
+    assert session.items[0]["text"] == "Comprar leche"
+    assert session.turn_count == 0
 
 def test_intent_detection_busqueda():
     """Prueba que detecta el comando /busqueda correctamente."""

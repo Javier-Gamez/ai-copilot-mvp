@@ -47,18 +47,44 @@ def test_error_del_modelo_no_guarda_historial(monkeypatch):
     assert session.history == []
 
 
-def test_intent_nota_llega_al_modelo(monkeypatch):
+def test_lo_guardado_llega_al_modelo(monkeypatch):
     fake = FakeLLM()
     usar_cliente(monkeypatch, fake)
     session = ConversationSession()
 
     session.handle_input("/nota Comprar leche")
+    session.handle_input("¿Qué tengo anotado?")
 
-    ultimo = fake.last_messages[-1]["content"]
-    assert "GUARDAR UNA NOTA" in ultimo
-    assert "Comprar leche" in ultimo
-    # El historial guarda lo que escribió la persona, no la instrucción interna
-    assert session.history[0]["content"] == "/nota Comprar leche"
+    assert "Comprar leche" in fake.last_messages[0]["content"]
+
+
+def test_comando_parecido_no_se_confunde(monkeypatch):
+    usar_cliente(monkeypatch, FakeLLM())
+    session = ConversationSession()
+
+    session.handle_input("/notas de la clase")
+
+    assert session.items == []
+
+
+def test_comando_sin_texto_no_guarda_nada():
+    session = ConversationSession()
+
+    session.handle_input("/nota   ")
+
+    assert session.items == []
+
+
+def test_borrar_y_reiniciar_conserva_lo_demas():
+    session = ConversationSession()
+    session.handle_input("/nota uno")
+    session.handle_input("/recordatorio dos")
+
+    session.remove_item(session.items[0]["id"])
+    session.reset()
+
+    assert [i["text"] for i in session.items] == ["dos"]
+    assert session.history == []
 
 
 def test_reset_limpia_la_sesion(monkeypatch):
@@ -84,3 +110,12 @@ def test_sin_clave_de_api_devuelve_error_claro(monkeypatch):
     assert response["success"] is False
     assert "GROQ_API_KEY" in response["content"]
     assert session.turn_count == 0
+
+
+def test_limite_devuelve_respuesta_completa():
+    session = ConversationSession(max_turns=0)
+
+    response = session.handle_input("Hola")
+
+    assert response["success"] is False
+    assert response["limit_reached"] is True
