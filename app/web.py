@@ -1,116 +1,133 @@
-import streamlit as st
-import time
-import sys
 import os
+import sys
 
-# --- CORRECCIÓN DE RUTAS ---
-# Esto agrega la carpeta raíz del proyecto al "camino" de búsqueda de Python
-# para que pueda encontrar el módulo 'core' y 'services'.
-current_dir = os.path.dirname(os.path.abspath(__file__))
-parent_dir = os.path.abspath(os.path.join(current_dir, '..'))
-sys.path.append(parent_dir)
-# ---------------------------
+import streamlit as st
 
-from core.conversation import ConversationSession
+# Agrega la carpeta raíz del proyecto para encontrar 'core' y 'services'
+sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
-# Configuración de la página
-st.set_page_config(
-    page_title="AI Copilot MVP",
-    layout="wide"
-)
+from core.conversation import ConversationSession, HELP_TEXT  # noqa: E402
 
-# --- 1. Inicialización del Estado (Session State) ---
+AVATARS = {"user": ":material/person:", "assistant": ":material/smart_toy:"}
+
+SUGGESTIONS = [
+    (":material/calendar_month:", "Organizar mi semana", "Ayúdame a organizar mi semana de estudio y pendientes."),
+    (":material/school:", "Explicar un tema", "Explícame qué es una API REST con un ejemplo sencillo."),
+    (":material/edit_note:", "Redactar un correo", "Redacta un correo breve para pedir una prórroga de entrega."),
+    (":material/lightbulb:", "Técnicas de estudio", "Dame 5 técnicas de estudio para prepararme un examen."),
+]
+
+st.set_page_config(page_title="AI Copilot", page_icon=":material/smart_toy:", layout="centered")
+
 if "chat_session" not in st.session_state:
-    # Creamos una nueva sesión de conversación y la guardamos en memoria de Streamlit
     st.session_state.chat_session = ConversationSession()
+st.session_state.setdefault("last_response", None)
+st.session_state.setdefault("last_error", None)
 
-if "last_metrics" not in st.session_state:
-    st.session_state.last_metrics = {
-        "latency": 0.0,
-        "tokens_in": 0,
-        "tokens_out": 0
-    }
+session: ConversationSession = st.session_state.chat_session
 
-# --- 2. Barra Lateral (Sidebar) - Métricas y Control ---
-with st.sidebar:
-    st.title("Panel de Control")
-    st.markdown("---")
-    
-    # Métricas de la última interacción (Medición de latencia y tokens)
-    st.subheader("Métricas (Último Turno)")
-    col1, col2 = st.columns(2)
-    with col1:
-        st.metric("Latencia", f"{st.session_state.last_metrics['latency']}s")
-    with col2:
-        st.metric("Tokens Out", st.session_state.last_metrics['tokens_out'])
-    
-    st.caption(f"Tokens Entrada: {st.session_state.last_metrics['tokens_in']}")
-    
-    st.markdown("---")
-    
-    # Control de Límites (Límite de turnos)
-    turns = st.session_state.chat_session.turn_count
-    max_turns = st.session_state.chat_session.max_turns
-    st.subheader(f"Turnos: {turns}/{max_turns}")
-    st.progress(min(turns / max_turns, 1.0))
-    
-    if turns >= max_turns:
-        st.warning("Límite de sesión alcanzado.")
-    
-    st.markdown("---")
-    
-    # Botón de Reinicio
-    if st.button("Reiniciar Conversación", type="primary"):
-        st.session_state.chat_session.reset()
-        st.session_state.last_metrics = {"latency": 0.0, "tokens_in": 0, "tokens_out": 0}
-        st.rerun()
 
-    st.markdown("### Guía de Comandos")
-    st.info(
-        """
-        - **/nota** [texto]: Guarda una nota.
-        - **/recordatorio** [texto]: Crea recordatorio.
-        - **/busqueda** [texto]: Respuesta rápida.
-        """
-    )
+def new_chat():
+    session.reset()
+    st.session_state.last_response = None
+    st.session_state.last_error = None
 
-# --- 3. Interfaz Principal de Chat ---
-st.title("AI Copilot MVP")
-st.caption("Asistente inteligente con Llama 3.3 vía Groq")
 
-# Mostrar historial de mensajes (Renderizado)
-for msg in st.session_state.chat_session.history:
-    # Convertimos roles internos a visuales (assistant -> ai)
-    avatar = "👤" if msg["role"] == "user" else "🤖"
-    with st.chat_message(msg["role"], avatar=avatar):
+def use_suggestion(text):
+    st.session_state.pending_prompt = text
+
+
+# Se lee antes de dibujar para ocultar la bienvenida en cuanto llega un mensaje
+prompt = st.chat_input("Escribe un mensaje o /ayuda") or st.session_state.pop("pending_prompt", None)
+
+# --- Encabezado ---
+st.title("AI Copilot")
+st.caption("Tu asistente para tareas, búsquedas rápidas y estudio")
+
+# --- Bienvenida ---
+if not session.history and not prompt and not st.session_state.last_error:
+    st.markdown("#### ¿En qué te ayudo hoy?")
+    columns = st.columns(2)
+    for index, (icon, label, text) in enumerate(SUGGESTIONS):
+        columns[index % 2].button(
+            label, icon=icon, on_click=use_suggestion, args=(text,), width="stretch"
+        )
+
+# --- Historial ---
+for msg in session.history:
+    with st.chat_message(msg["role"], avatar=AVATARS[msg["role"]]):
         st.markdown(msg["content"])
 
-# --- 4. Manejo del Input del Usuario ---
-if prompt := st.chat_input("Escribe tu mensaje o comando..."):
-    
-    # A. Mostrar mensaje del usuario inmediatamente
-    with st.chat_message("user", avatar="👤"):
+# --- Mensaje nuevo ---
+if prompt:
+    with st.chat_message("user", avatar=AVATARS["user"]):
         st.markdown(prompt)
-    
-    # B. Procesar respuesta con el LLM
-    with st.chat_message("assistant", avatar="🤖"):
-        message_placeholder = st.empty()
-        message_placeholder.markdown("Thinking...")
-        
-        # Llamada al backend
-        response_data = st.session_state.chat_session.handle_input(prompt)
-        
-        # Actualizar UI con la respuesta final
-        if response_data["success"]:
-            message_placeholder.markdown(response_data["content"])
-        else:
-            # Fallback visible
-            message_placeholder.error(f"{response_data['content']} (Error: {response_data.get('error')})")
-        
-        # Actualizar métricas en sidebar
-        st.session_state.last_metrics = {
-            "latency": response_data["latency"],
-            "tokens_in": response_data["tokens_in"],
-            "tokens_out": response_data["tokens_out"]
+
+    with st.chat_message("assistant", avatar=AVATARS["assistant"]):
+        placeholder = st.empty()
+        placeholder.markdown("_Pensando..._")
+        response = session.handle_input(prompt, on_text=lambda partial: placeholder.markdown(partial + " ▌"))
+
+    if response["success"]:
+        st.session_state.last_error = None
+        if not response.get("local"):
+            st.session_state.last_response = response
+    else:
+        # Se conserva el mensaje para poder reintentarlo
+        st.session_state.last_error = {
+            "prompt": prompt,
+            "content": response["content"],
+            "can_retry": not response.get("limit_reached"),
         }
-        # En este caso, al siguiente ciclo de interacción se verán actualizadas.
+    # Redibuja para que la barra lateral muestre los datos de este turno
+    st.rerun()
+
+# --- Error del último intento ---
+error = st.session_state.last_error
+if error:
+    with st.chat_message("user", avatar=AVATARS["user"]):
+        st.markdown(error["prompt"])
+    st.error(error["content"], icon=":material/error:")
+    if error["can_retry"]:
+        st.button("Reintentar", icon=":material/refresh:", on_click=use_suggestion, args=(error["prompt"],))
+
+# --- Barra lateral (al final, para reflejar el estado actual) ---
+with st.sidebar:
+    st.button("Nueva conversación", icon=":material/add_comment:", on_click=new_chat,
+              type="primary", width="stretch")
+
+    st.subheader("Notas y pendientes")
+    if not session.items:
+        st.caption("Guarda algo con /nota o /recordatorio.")
+    for item in session.items:
+        text_column, button_column = st.columns([5, 1], vertical_alignment="center")
+        icon = ":material/sticky_note_2:" if item["kind"] == "Nota" else ":material/check_circle:"
+        text_column.markdown(f"{icon} {item['text']}")
+        button_column.button(
+            "", icon=":material/delete:", key=f"delete_{item['id']}", help="Eliminar",
+            on_click=session.remove_item, args=(item["id"],),
+        )
+
+    st.divider()
+    st.progress(
+        min(session.turn_count / session.max_turns, 1.0),
+        text=f"Mensajes: {session.turn_count} de {session.max_turns}",
+    )
+    if session.limit_reached:
+        st.warning("Límite de sesión alcanzado. Inicia una conversación nueva.")
+
+    if session.history or session.items:
+        st.download_button(
+            "Descargar conversación", session.export_markdown(), "conversacion.md",
+            "text/markdown", icon=":material/download:", width="stretch",
+        )
+
+    with st.expander("Comandos"):
+        st.markdown(HELP_TEXT)
+
+    last = st.session_state.last_response
+    if last:
+        with st.expander("Detalles técnicos"):
+            st.caption(f"Modelo: {last.get('model')}")
+            st.caption(f"Latencia: {last['latency']} s")
+            st.caption(f"Tokens: {last['tokens_in']} de entrada, {last['tokens_out']} de salida")
